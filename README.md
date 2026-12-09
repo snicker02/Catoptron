@@ -551,3 +551,7 @@ MIT — see [LICENSE](LICENSE).
 - **Theme picker** (the ◐ button, bottom-left; a tab on the view edge on phones): Default, Dark, Grey, Midnight, Light, Sepia, Contrast. The choice is shared by every snicker02 app, so you only pick it once.
 - **Image and video exports** are named `Catoptron YYMMDDHHmm.<ext>` (png, jpg, webm, mp4…); a second export in the same minute gets ` 2` added.
 - Both come from the shared `snicker-ui.js`.
+
+## Changelog
+
+- **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the artwork (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. New, Pause, Key and Guide (the full user guide) sit in the top bar; the Animation timeline is a section too. Each slider's ♪ (react to audio) switch stays inside its field, and each section's notes open from its ⓘ Notes button. Exports can be any size, not only multiples of the view. The per-app theme picker is gone (the shared one covers it).

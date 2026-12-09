@@ -2238,6 +2238,7 @@ function fitCanvas(){
     canvas.style.height = cssH + 'px';
   }
 }
+if(window.ResizeObserver) new ResizeObserver(()=> fitCanvas()).observe(stage);
 $('aspectSel').addEventListener('change', e=>{
   state.aspect = e.target.value;
   fitCanvas();
@@ -3355,11 +3356,7 @@ hqBtn.addEventListener('click', async ()=>{
 });
 
 /* ================= export PNG — single best path: SSAA + full-res feedback ================= */
-$('exportBtn').addEventListener('click', async ()=>{
-  if(recorder){ toast('stop recording first'); return; }
-  if(exporting){ toast('HQ export in progress'); return; }
-  const btn = $('exportBtn');
-  const cap = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), 8192);
+$('exportBtn').addEventListener('click', ()=>{
   const pw = canvas.width, ph2 = canvas.height;   // live framing
   const sizeSel = $('exportSize').value;
   let ow, oh;
@@ -3370,6 +3367,15 @@ $('exportBtn').addEventListener('click', async ()=>{
     const scale = parseFloat(sizeSel.slice(1)) || 1;
     ow = Math.round(pw * scale); oh = Math.round(ph2 * scale);
   }
+  exportStill(ow, oh);
+});
+/* one still at ow × oh (any shape: the live framing is stretched to it), as PNG / JPG / WebP */
+async function exportStill(ow, oh, mime = 'image/png', quality, ext = 'png'){
+  if(recorder){ toast('stop recording first'); return; }
+  if(exporting){ toast('HQ export in progress'); return; }
+  const btn = $('exportBtn');
+  const cap = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), 8192);
+  const pw = canvas.width, ph2 = canvas.height;   // live framing
   const s = Math.min(1, cap / Math.max(ow, oh));
   ow = Math.max(2, Math.round(ow * s)); oh = Math.max(2, Math.round(oh * s));
   const ss = (Math.max(ow, oh) * 2 <= cap) ? 2 : 1;   // 2× supersample for AA when it still fits
@@ -3402,7 +3408,7 @@ $('exportBtn').addEventListener('click', async ()=>{
     let blob;
     if(ss === 1){
       /* already full render resolution: read the GL canvas directly */
-      blob = await new Promise((res, rej)=> canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
+      blob = await new Promise((res, rej)=> canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), mime, quality));
     } else {
       /* 2:1 supersample downsample for anti-aliasing */
       const out = document.createElement('canvas');
@@ -3411,11 +3417,11 @@ $('exportBtn').addEventListener('click', async ()=>{
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(canvas, 0, 0, ow, oh);
-      blob = await new Promise((res, rej)=> out.toBlob(b => b ? res(b) : rej(new Error('encode failed')), 'image/png'));
+      blob = await new Promise((res, rej)=> out.toBlob(b => b ? res(b) : rej(new Error('encode failed')), mime, quality));
     }
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = `catoptron-${Date.now()}.png`;
+    a.download = `catoptron-${Date.now()}.${ext}`;
     a.click();
     setTimeout(()=> URL.revokeObjectURL(a.href), 4000);
     toast(`exported ${ow}\u00d7${oh}${ss === 2 ? ' (2\u00d7 SSAA)' : ''}`);
@@ -3428,7 +3434,14 @@ $('exportBtn').addEventListener('click', async ()=>{
     exporting = false;
     btn.textContent = 'Export PNG';
   }
-});
+}
+// for the snicker-kit glue (kit-glue.js)
+window.catoptronKit = {
+  size: ()=> [canvas.width, canvas.height],
+  exportStill,
+  undo: ()=> undo(), redo: ()=> redo(),
+  canUndo: ()=> _undo.length >= 2 || !!_histTimer, canRedo: ()=> _redo.length > 0
+};
 
 
 // ── user guide overlay ───────────────────────────────────────────────
@@ -3570,6 +3583,7 @@ function pushHistory(){
   if(j === _histLast) return;                 // nothing changed
   _undo.push(j); if(_undo.length > 80) _undo.shift();
   _redo.length = 0; _histLast = j;
+  if(window.__kit) window.__kit.syncHistory();
 }
 function scheduleHistory(){ if(_histTimer) clearTimeout(_histTimer); _histTimer = setTimeout(()=>{ _histTimer = null; pushHistory(); }, 450); }
 function _histApply(j){
@@ -3585,10 +3599,12 @@ function undo(){
   if(_undo.length < 2){ toast('nothing to undo'); return; }
   _redo.push(_undo.pop());
   _histApply(_undo[_undo.length - 1]); toast('undo');
+  if(window.__kit) window.__kit.syncHistory();
 }
 function redo(){
   if(!_redo.length){ toast('nothing to redo'); return; }
   const j = _redo.pop(); _undo.push(j); _histApply(j); toast('redo');
+  if(window.__kit) window.__kit.syncHistory();
 }
 (function _wireUndoCollapse(){
   ['panelL','panelR'].forEach(id=>{ const el = document.getElementById(id); if(el){ el.addEventListener('input', scheduleHistory); el.addEventListener('change', scheduleHistory); } });
@@ -3608,13 +3624,6 @@ function redo(){
       if(navTyping()) return;
       e.preventDefault(); togglePanels();
     }); }
-  { const ts = $('themeSel');
-    const applyTheme = t => { document.body.classList.remove('theme-grey','theme-light'); if(t !== 'dark') document.body.classList.add('theme-' + t); };
-    let saved = 'dark';
-    try { saved = localStorage.getItem('catoptronTheme') || 'dark'; } catch(_){}
-    if(ts) ts.value = saved;
-    applyTheme(saved);
-    if(ts) ts.addEventListener('change', ()=>{ applyTheme(ts.value); try { localStorage.setItem('catoptronTheme', ts.value); } catch(_){} }); }
   document.querySelectorAll('.group').forEach(g=>{
     const note = g.querySelector('.note'); if(!note) return;
     const h2 = g.querySelector('h2'); if(!h2 || h2.querySelector('.qbtn')) return;
@@ -3639,74 +3648,7 @@ function redo(){
 })();
 
 
-// ---- mobile layout: pin canvas above controls, collapse sections ----
-(function __mobileLayout(){
-  // Phones in portrait (≤760 px) and phones in landscape (short screens) share the tab layout.
-  const mq = window.matchMedia('(max-width:760px), (max-height:500px) and (orientation:landscape)');
-  const main = document.querySelector('main');
-  const stage = document.getElementById('stage');
-  const pL = document.getElementById('panelL');
-  const pR = document.getElementById('panelR');
-  const timeline = document.getElementById('timeline');
-  if(!main || !stage || !pL || !pR) return;
-  function order(){
-    if(mq.matches){
-      if(main.firstElementChild !== stage) main.insertBefore(stage, pL);   // canvas first
-      if(timeline && timeline.parentElement !== main) main.appendChild(timeline); // Animation flows as a section
-    } else {
-      if(stage.previousElementSibling !== pL || stage.nextElementSibling !== pR) main.insertBefore(stage, pR); // panelL, stage, panelR
-      if(timeline && timeline.parentElement === main){ main.parentElement.insertBefore(timeline, main.nextElementSibling); timeline.classList.remove('tl-collapsed'); } // back to bottom bar
-    }
-    if(typeof fitCanvas === 'function') fitCanvas();
-  }
-  order();
-  if(mq.addEventListener) mq.addEventListener('change', order); else if(mq.addListener) mq.addListener(order);
-  if(timeline){ const tlH2 = timeline.querySelector('h2'); if(tlH2) tlH2.addEventListener('click', ()=> timeline.classList.toggle('tl-collapsed')); }
-  if(mq.matches){ document.querySelectorAll('.group').forEach(g=> g.classList.add('collapsed')); if(timeline) timeline.classList.add('tl-collapsed'); }
-  let __rt; const __refit = ()=>{ clearTimeout(__rt); __rt = setTimeout(()=>{ if(typeof fitCanvas === 'function') fitCanvas(); }, 200); };
-  window.addEventListener('resize', __refit);
-  window.addEventListener('orientationchange', __refit);
 
-  // ---- phone tabs: every section (both panels + Animation) is a tab under the canvas ----
-  // The canvas stays docked; only the open tab's panel scrolls. main[data-pane] says
-  // which panel holds the open tab (L, R or T for the timeline).
-  const bar = document.createElement('nav');
-  bar.id = 'tabbar'; bar.setAttribute('role', 'tablist'); bar.setAttribute('aria-label', 'Panels');
-  main.insertBefore(bar, pL);
-  const nameOf = h2 => { const c = h2.cloneNode(true); c.querySelectorAll('span,button').forEach(n => n.remove()); return c.textContent.trim(); };
-  const tabs = [];
-  const addTab = (el, pane, name) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tab'; b.textContent = name; b.setAttribute('role', 'tab');
-    b.addEventListener('click', () => select(tabs.findIndex(t => t.btn === b)));
-    bar.appendChild(b); tabs.push({ el, pane, btn: b });
-  };
-  pL.querySelectorAll(':scope > .group').forEach(g => addTab(g, 'L', nameOf(g.querySelector('h2'))));
-  pR.querySelectorAll(':scope > .group').forEach(g => addTab(g, 'R', nameOf(g.querySelector('h2'))));
-  if(timeline) addTab(timeline, 'T', 'Animation');
-  let cur = 0;
-  try { const v = +localStorage.getItem('catoptron.tab'); if(v >= 0 && v < tabs.length) cur = v; } catch(_){}
-  function select(i, scroll = true){
-    cur = i;
-    const t = tabs[i];
-    tabs.forEach((x, j) => { const on = j === i; x.btn.classList.toggle('sel', on); x.btn.setAttribute('aria-selected', on ? 'true' : 'false'); x.el.classList.toggle('tabon', on); });
-    main.dataset.pane = t.pane;
-    if(document.body.classList.contains('tabbed')){
-      t.el.classList.remove('collapsed', 'tl-collapsed');       // a folded section would be an empty tab
-      const host = t.pane === 'L' ? pL : t.pane === 'R' ? pR : timeline;
-      if(host) host.scrollTop = 0;
-      if(scroll) t.btn.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-    }
-    try { localStorage.setItem('catoptron.tab', String(i)); } catch(_){}
-  }
-  const applyTabs = () => {
-    document.body.classList.toggle('tabbed', mq.matches);
-    if(mq.matches) select(cur, false);
-    if(typeof fitCanvas === 'function') requestAnimationFrame(fitCanvas);
-  };
-  if(mq.addEventListener) mq.addEventListener('change', applyTabs); else if(mq.addListener) mq.addListener(applyTabs);
-  applyTabs();
-})();
 
 
 // ===================== LIVE CAMERA INPUT =====================
