@@ -4,6 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Catoptron</title>
+<link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
+<script src="https://snicker02.github.io/snicker-kit.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -293,44 +295,26 @@ input[type=file]{display:none}
   #timeline .tl-scrub{flex:1 1 100%;min-width:0}
   #timeline #kfList{max-width:100%}
 }
-/* ── phone tab layout (body.tabbed, set by __mobileLayout in main.js) ──────────
-   Canvas docked on top (left in landscape); one tab bar for every section of
-   both panels plus Animation; only the open tab's panel scrolls. */
-#tabbar{display:none}
-body.tabbed{height:100vh;height:100dvh;overflow:hidden}
-body.tabbed header .sub, body.tabbed header .hint, body.tabbed #panelsBtn{display:none}
-body.tabbed header{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;align-items:center}
-body.tabbed header::-webkit-scrollbar{display:none}
-body.tabbed header button, body.tabbed header select{flex:none}
-body.tabbed main{display:grid;overflow:hidden;min-height:0;
-  grid-template-columns:minmax(0,1fr);grid-template-rows:46% auto minmax(0,1fr)}
-body.tabbed #stage{grid-column:1;grid-row:1;position:relative;top:auto;box-shadow:none;min-height:0}
-body.tabbed #tabbar{grid-column:1;grid-row:2;display:flex;gap:6px;overflow-x:auto;padding:8px 10px;
-  background:var(--panel);border-top:1px solid var(--edge);border-bottom:1px solid var(--edge);scrollbar-width:none}
-body.tabbed #tabbar::-webkit-scrollbar{display:none}
-#tabbar .tab{flex:none;white-space:nowrap;min-height:34px;padding:0 13px;border-radius:999px;cursor:pointer;
-  font-family:var(--mono);font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;
-  color:var(--dim);background:var(--sunken);border:1px solid var(--edge)}
-#tabbar .tab.sel{color:var(--ice2);border-color:var(--ice1);background:var(--tog2)}
-body.tabbed #panelL, body.tabbed #panelR, body.tabbed #timeline{grid-column:1;grid-row:3;display:none;min-height:0;
-  overflow-y:auto;border:0;padding:10px 12px calc(22px + env(safe-area-inset-bottom))}
-body.tabbed main[data-pane="L"] #panelL, body.tabbed main[data-pane="R"] #panelR{display:block}
-body.tabbed main[data-pane="T"] #timeline{display:flex;align-content:flex-start}
-body.tabbed #panelL > .group, body.tabbed #panelR > .group{display:none}
-body.tabbed #panelL > .group.tabon, body.tabbed #panelR > .group.tabon{display:block;border:0;margin:0}
-body.tabbed .group.tabon > h2{display:none}
-body.tabbed #timeline > h2{display:none!important}
-body.tabbed #timeline > *:not(h2){display:revert}
-/* landscape phones: canvas on the left, tabs and controls on the right */
-@media (max-height:500px) and (orientation:landscape){
-  body.tabbed header{padding:4px 10px}
-  body.tabbed main{grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:auto minmax(0,1fr)}
-  body.tabbed #stage{grid-row:1 / 3}
-  body.tabbed #tabbar{grid-column:2;grid-row:1;border-top:0;border-left:1px solid var(--edge)}
-  body.tabbed #panelL, body.tabbed #panelR, body.tabbed #timeline{grid-column:2;grid-row:2;border-left:1px solid var(--edge)}
-  body.tabbed .row{min-height:34px}
-  body.tabbed input[type=range]{height:28px}
-}
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 @media (prefers-reduced-motion:reduce){ #toast{transition:none} }
 
 /* ── user guide overlay ─────────────────────────────────────────── */
@@ -531,6 +515,19 @@ body.theme-light{
 .ll-swatch{flex:0 0 auto;width:12px;height:12px;border-radius:3px;border:1px solid rgba(var(--ovrC),0.25)}
 .ll-del{flex:0 0 auto;width:18px;height:18px;padding:0;line-height:1;font-size:10px;border-radius:4px;border:1px solid var(--edge);background:transparent;color:var(--dim);cursor:pointer;opacity:0.5}
 .ll-del:hover{opacity:1;color:var(--rec1);border-color:var(--rec1)}
+
+/* ── snicker-kit: #stage is the kit's view; each panel group (and Animation) is a palette / phone tab ── */
+.sk-view > #stage{position:absolute;inset:0;flex:none;box-shadow:none}
+.sk-legacy.group{border:0;margin:0;padding:0}
+.sk-legacy .row{margin:0;min-height:0}
+.sk-legacy .btns{grid-column:1 / -1;margin:0!important}
+.sk-legacy .note.show{grid-column:1 / -1;margin:0}
+.sk-legacy #stackList,.sk-legacy #lineList,.sk-legacy #aroutes,.sk-legacy .meter,.sk-legacy #vidRow,.sk-legacy #srcParams,.sk-legacy #camRow,.sk-legacy #tiltRow,.sk-legacy #saveRow,.sk-legacy #clipRow,.sk-legacy #addRoute{grid-column:1 / -1}
+#timeline.sk-legacy{display:grid;padding:0;border:0;background:none;overflow:visible;gap:6px}
+#timeline.sk-legacy .tl-label{display:none}
+#timeline.sk-legacy .tl-group,#timeline.sk-legacy #kfList,#timeline.sk-legacy .tl-scrub{grid-column:1 / -1;max-width:none}
+.sk-notes{grid-column:1 / -1;font-family:var(--mono);font-size:10.5px;color:var(--dim);background:none;border:1px dashed var(--edge);border-radius:6px;padding:4px 8px;cursor:pointer}
+.sk-notes.on{color:var(--ice2);border-color:var(--ice1)}
 </style>
   <meta name="application-name" content="Catoptron">
 <script src="snicker-ui.js?v=1.0.1"></script>
@@ -552,7 +549,6 @@ body.theme-light{
   <button id="redoBtn" title="Redo (Ctrl+Shift+Z)">&#8631;</button>
   <button id="panelsBtn" title="Hide / show side panels (H)">&#9776; Panels</button>
   <button id="fsBtn" title="Fullscreen">&#9974;</button>
-  <select id="themeSel" title="UI theme" style="flex:0 0 auto"><option value="dark">Dark</option><option value="grey">Grey</option><option value="light">Light</option></select>
   <span class="hint">drop / paste an image &nbsp;&middot;&nbsp; drag canvas or <b>WASD</b> = vanishing point &nbsp;&middot;&nbsp; <b>Q/E</b> = zoom &nbsp;&middot;&nbsp; <b>H</b> = hide panels &nbsp;&middot;&nbsp; shift = fine &nbsp;&middot;&nbsp; dbl-click = recenter</span>
 </header>
 <main>
@@ -806,7 +802,7 @@ body.theme-light{
       <div class="row"><label>Tool</label><select id="drawTool" style="flex:1;min-width:0"><option value="node" selected>line + nodes</option><option value="free">freehand</option></select></div>
       <div class="row" id="tensionRow"><label title="Applies to the selected line; with none selected it sets the default for new lines">Curve</label><input type="range" id="drawTension" min="0" max="1.6" step="0.01" value="1"><span class="val" id="drawTensionV"></span></div>
       <div class="btns" id="lineEditRow"><button id="drawCopy" style="flex:1" title="Copy selected line (Ctrl+C)">copy</button><button id="drawPaste" style="flex:1" title="Paste (Ctrl+V)">paste</button><button id="drawDup" style="flex:1" title="Duplicate selected line (Ctrl+D)">dupe</button><button id="drawDel" style="flex:0 0 auto" title="Delete selected line (Del)">&#10005;</button></div>
-      <div class="note" style="display:block;opacity:0.7"><span id="drawSel">0 lines \u00b7 none selected</span></div>
+      <div class="note" style="display:block;opacity:0.7"><span id="drawSel">0 lines &middot; none selected</span></div>
       <div id="lineList"></div>
       <div class="btns"><button id="drawRotL" style="flex:1" title="Rotate -15°">&#8630;</button><button id="drawRotR" style="flex:1" title="Rotate +15°">&#8631;</button><button id="drawSmaller" style="flex:1" title="Scale down">&#8722;</button><button id="drawBigger" style="flex:1" title="Scale up">+</button><button id="drawFlipH" style="flex:1" title="Flip horizontally">&#8646;</button><button id="drawFlipV" style="flex:1" title="Flip vertically">&#8645;</button></div>
       <div class="btns"><button id="drawLower" style="flex:1" title="Send backwards">&#9660; back</button><button id="drawRaise" style="flex:1" title="Bring forwards">&#9650; front</button><button id="drawConvert" style="flex:1.4" title="Simplify the selected line into editable nodes">to nodes</button></div>
@@ -934,9 +930,9 @@ body.theme-light{
     <button id="kfPlay">&#9654; Play</button>
     <button id="kfSeam" class="on" title="Loop last → first seamlessly">seamless</button>
   </div>
-  <label class="tl-dur">Dur <input type="range" id="kfDur" min="1" max="30" step="0.5" value="6"><span class="val" id="kfDurV">6.0s</span></label>
+  <div class="row tl-dur"><label>Duration</label><input type="range" id="kfDur" min="1" max="30" step="0.5" value="6"><span class="val" id="kfDurV">6.0s</span></div>
   <div id="kfList" class="kf-list" title="Keyframes — click to jump"></div>
-  <input type="range" id="kfScrub" class="tl-scrub" min="0" max="1000" step="1" value="0" title="Scrub the animation">
+  <input type="range" id="kfScrub" class="tl-scrub" data-sk="keep" min="0" max="1000" step="1" value="0" title="Scrub the animation">
 </div>
 <div id="helpOverlay">
   <div id="helpPanel">
@@ -1210,6 +1206,7 @@ image   &rarr;   fold&#8321; &rarr; fold&#8322; &rarr; &hellip;  &rarr;   Panes/
 </div>
 <video id="camVideo" playsinline autoplay muted style="position:fixed;left:-10px;top:-10px;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
-<script type="module" src="./main.js"></script>
+<script type="module" src="./main.js?v=2.0.0"></script>
+<script type="module" src="./kit-glue.js?v=2.0.0"></script>
 </body>
 </html>
