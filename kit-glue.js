@@ -55,7 +55,7 @@ function start() {
   const tl = $('timeline'); tl.classList.remove('tl-collapsed');
   sections.push({ id: 'anim', title: 'Animation', icon: 'anim', el: tl });
   const kit = window.SnickerKit.create({
-    app: 'Catoptron', version: '2.0.0',
+    app: 'Catoptron', version: '2.0.1',
     viewer: $('stage'),
     sections,
     presets: false,
