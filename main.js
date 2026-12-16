@@ -101,9 +101,22 @@ function compile(type, src){
 }
 
 /* shared fullscreen-triangle buffer (bound per-program to that program's aPos location) */
-const buf = gl.createBuffer();
-gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+let buf = null;
+function makeQuadBuf(){
+  buf = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 3,-1, -1,3]), gl.STATIC_DRAW);
+}
+makeQuadBuf();
+/* link one of the static full-screen programs (post, dye, motion blur); rebuilt after a context loss */
+function linkStatic(fs){
+  const p = gl.createProgram();
+  gl.attachShader(p, compile(gl.VERTEX_SHADER, VS));
+  gl.attachShader(p, compile(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  return p;
+}
 
 function bindQuad(loc2){
   gl.bindBuffer(gl.ARRAY_BUFFER, buf);
@@ -112,14 +125,14 @@ function bindQuad(loc2){
 }
 
 /* post program (feedback vignette/grain pass) — static */
-const postProg = gl.createProgram();
-gl.attachShader(postProg, compile(gl.VERTEX_SHADER, VS));
-gl.attachShader(postProg, compile(gl.FRAGMENT_SHADER, POSTFS));
-gl.linkProgram(postProg);
-if(!gl.getProgramParameter(postProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(postProg));
+let postProg, postLoc;
 const PU = {};
-['uSrc','uVign','uGrain','uWavePh','uSeed','uExposure','uContrast','uSat','uWarm','uPosterize','uScan','uHueRot','uChanSplit','uChanSwap','uDropout','uDither','uNoiseG','uInterlace','uRD','uTint','uTintA','uFx','uDye','uDyeMix'].forEach(n => PU[n] = gl.getUniformLocation(postProg, n));
-const postLoc = gl.getAttribLocation(postProg, 'aPos');
+function initPost(){
+  postProg = linkStatic(POSTFS);
+  ['uSrc','uVign','uGrain','uWavePh','uSeed','uExposure','uContrast','uSat','uWarm','uPosterize','uScan','uHueRot','uChanSplit','uChanSwap','uDropout','uDither','uNoiseG','uInterlace','uRD','uTint','uTintA','uFx','uDye','uDyeMix'].forEach(n => PU[n] = gl.getUniformLocation(postProg, n));
+  postLoc = gl.getAttribLocation(postProg, 'aPos');
+}
+initPost();
 
 // ---- cellular automata: Life-like rules with decaying trails ----
 let CAS = null, caAcc = 0;
@@ -234,13 +247,14 @@ function stepFluid(dt){
 // ---- dye composite: blend the fluid dye over the finished frame ----
 const DYEFS = `precision highp float; varying vec2 vUv; uniform sampler2D uBase; uniform sampler2D uDye; uniform float uMix;
 void main(){ vec3 b=texture2D(uBase,vUv).rgb; vec3 d=texture2D(uDye,vUv).rgb; gl_FragColor=vec4(mix(b,d,uMix),1.0); }`;
-const dyeProg = gl.createProgram();
-gl.attachShader(dyeProg, compile(gl.VERTEX_SHADER, VS));
-gl.attachShader(dyeProg, compile(gl.FRAGMENT_SHADER, DYEFS));
-gl.linkProgram(dyeProg);
-if(!gl.getProgramParameter(dyeProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(dyeProg));
-const DU = {}; ['uBase','uDye','uMix'].forEach(k => DU[k] = gl.getUniformLocation(dyeProg, k));
-const dyeLoc = gl.getAttribLocation(dyeProg, 'aPos');
+let dyeProg, dyeLoc;
+const DU = {};
+function initDye(){
+  dyeProg = linkStatic(DYEFS);
+  ['uBase','uDye','uMix'].forEach(k => DU[k] = gl.getUniformLocation(dyeProg, k));
+  dyeLoc = gl.getAttribLocation(dyeProg, 'aPos');
+}
+initDye();
 // Called right after the scene is drawn: snapshot the CLEAN render (so dye never
 // injects itself and decays to black), then composite the dye on top for display.
 function overlayBlend(w, h, texture, mix){
@@ -280,13 +294,14 @@ function fluidPresent(w, h){
 
 // ---- motion blur: temporal accumulation of the final canvas ----
 const MBFS = `precision highp float; varying vec2 vUv; uniform sampler2D uCur; uniform sampler2D uPrev; uniform float uBlur; void main(){ vec3 c=texture2D(uCur,vUv).rgb; vec3 p=texture2D(uPrev,vUv).rgb; gl_FragColor=vec4(mix(c,p,uBlur),1.0); }`;
-const mbProg = gl.createProgram();
-gl.attachShader(mbProg, compile(gl.VERTEX_SHADER, VS));
-gl.attachShader(mbProg, compile(gl.FRAGMENT_SHADER, MBFS));
-gl.linkProgram(mbProg);
-if(!gl.getProgramParameter(mbProg, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(mbProg));
-const MBU = {}; ['uCur','uPrev','uBlur'].forEach(k => MBU[k] = gl.getUniformLocation(mbProg, k));
-const mbLoc = gl.getAttribLocation(mbProg, 'aPos');
+let mbProg, mbLoc;
+const MBU = {};
+function initMB(){
+  mbProg = linkStatic(MBFS);
+  ['uCur','uPrev','uBlur'].forEach(k => MBU[k] = gl.getUniformLocation(mbProg, k));
+  mbLoc = gl.getAttribLocation(mbProg, 'aPos');
+}
+initMB();
 let mbCur = null, mbAccum = [], mbFbo = [], mbW = 0, mbH = 0, mbRead = 0, mbInit = false;
 function mbTex(w, h){
   const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
@@ -337,17 +352,21 @@ function motionBlurPass(w, h, amount){
 /* ================= assembled-program cache ================= */
 /* the fold shader is assembled per stack+renderer; each program has its own uniform locations,
    discovered automatically by the cache, so operators declare as many param banks as they need */
-const cache = createProgramCache(gl);
+let cache = createProgramCache(gl);
 let curEntry = null;
 let shaderErrShown = false;
 
 /* ================= texture ================= */
-const tex = gl.createTexture();
-gl.bindTexture(gl.TEXTURE_2D, tex);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+let tex = null;
+function makeSourceTex(){
+  tex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, tex);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+}
+makeSourceTex();
 
 let imgW = 1024, imgH = 1024;
 
@@ -2784,7 +2803,7 @@ function renderRoutes(){
 
 function frame(now){
   const dt = Math.min(0.05, (now - lastT)/1000); lastT = now;
-  if(exporting){ requestAnimationFrame(frame); return; }
+  if(exporting || glLost){ requestAnimationFrame(frame); return; }
   audioSample(dt); AR = audioRoutes(); arBurst = AR.burst || 0; updateMeter(); updateAudTransport();
   navStep(dt);
   stepCA(dt);
@@ -2827,6 +2846,26 @@ function frame(now){
   { const mb = state.mblur + (AR.mblur||0); if(mb > 0.001) motionBlurPass(w, h, mb); else mbInit = false; }
   requestAnimationFrame(frame);
 }
+/* GPU context loss (phones reclaim it when the tab is backgrounded): pause, then rebuild every GL
+   object on restore — static programs, the fold-program cache, the source texture (re-uploaded from
+   the kept source), and the lazily made targets, simulations and fluid, which rebuild on next use.
+   The fold stack, settings and drawing are untouched; feedback, fluid and CA trails start fresh. */
+var glLost = false;
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); glLost = true; });
+canvas.addEventListener('webglcontextrestored', () => {
+  try {
+    makeQuadBuf(); initPost(); initDye(); initMB();
+    cache = createProgramCache(gl); curEntry = null;
+    makeSourceTex();
+    CAS = null; FLUID = null;
+    wsTex = null; wsW = wsH = 0; wsReady = false;
+    mbCur = null; mbAccum = []; mbFbo = []; mbW = mbH = 0; mbInit = false;
+    fbTex = []; fbFbo = []; fbW = fbH = 0; fbRead = 0;
+    fxTex = null; fxFbo = null; fxW = fxH = 0;
+    if(_srcRaw) refreshSourceTexture();
+    glLost = false;
+  } catch(err){ console.error(err); toast('Could not restore WebGL: ' + (err && err.message ? err.message : err)); }
+});
 applySource();
 requestAnimationFrame(frame);
 buildAR();
