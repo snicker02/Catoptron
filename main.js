@@ -1,7 +1,7 @@
 "use strict";
 import { OPS } from './engine/ops.js';
 import { MAX_OPS } from './engine/assemble.js';
-import { createProgramCache } from './engine/glcache.js?v=2.1.0';
+import { createProgramCache } from './engine/glcache.js?v=2.2.0';
 import { createFluid } from './engine/fluid.js';
 import { createCA, CA_RULES, parseRule } from './engine/ca.js';
 import { newStroke, addPoint, renderStrokes, strokeStats, samplePath, nearestNode, nearestOnPath, simplify, primitive, bbox } from './engine/draw.js';
@@ -10,7 +10,7 @@ import { samplePicture } from './engine/sample.js';
 import { lookNames, wear, isLook } from './engine/looks.js';
 import { OnPicture } from './ui/onpicture.js';
 
-export const VERSION = '2.1.0';
+export const VERSION = '2.2.0';
 
 /* ================= GL setup ================= */
 const canvas = document.getElementById('glc');
@@ -1288,7 +1288,7 @@ function syncUI(){
   });
   $('tintC').value = state.tint;
   $('aspectSel').value = state.aspect || 'free';
-  $('srcSel').value = state.src || 'user';
+  $('srcSel').value = state.src || 'user'; $('origPicBtn').disabled = !applied();
   { const sp=$('srcParams'); if(sp) sp.style.display = (state.src && state.src!=='user' && GENS[state.src]) ? '' : 'none'; }
   { const cr=$('camRow'), cv=$('camVideo'); if(cr) cr.style.display = (cv && cv.srcObject) ? '' : 'none'; }
   { const vl=$('vidLoop'); if(vl) vl.classList.toggle('on', !!state.vidLoop);
@@ -1980,7 +1980,7 @@ function newProject(){
   state.seed = seed;
   try { if(AUD.mediaEl) AUD.mediaEl.pause(); } catch(_){}
   state.audioOn = 0;
-  _undo.length = 0; _redo.length = 0; _histLast = '';
+  _undo.length = 0; _redo.length = 0; _histLast = ''; stopCamera(); _photo = null; _photos.clear();
   keyframes.length = 0; kfSel = -1; if(typeof kfRenderList === 'function') kfRenderList();
   applySource();          // regenerate the default source (clears any uploaded photo)
   renderStack();
@@ -2181,7 +2181,7 @@ function loadFile(file){
       setImage(im, w, h);
     }
     URL.revokeObjectURL(url);
-    state.src = 'user'; _userRaw = _srcRaw;
+    state.src = 'user'; addPhoto();
     $('srcSel').value = 'user';
     { const sp = $('srcParams'); if(sp) sp.style.display = 'none'; }
     pushHistory(); pic.loaded();
@@ -2847,7 +2847,48 @@ function pullVideo(){
 /* ================= the controls on the picture (ui/onpicture.js) =================
    Small renders of other looks use the same canvas and programs: the state and the feedback buffers are swapped for
    the length of one draw. The drift and spin clocks are shared, so a small picture shows what you will get. */
-let _userRaw = null;                // your own photo, for undo after switching to another source
+/* Your own photos, kept for Undo and for the way back after Apply: { id, source, w, h, first }.
+   first is what you started from: { src: 'user', photo } or a built-in source, the camera or a video with its settings. */
+const _photos = new Map();
+let _photo = null, _photoN = 0;
+function addPhoto(first){ _photo = { ..._srcRaw, id: ++_photoN, first: first || null }; _photos.set(_photo.id, _photo); return _photo; }
+function applied(){ return state.src === 'user' && !!_photo && !!_photo.first; }
+function prunePhotos(){
+  const id = j => +j.slice(0, j.indexOf('|'));
+  while(_undo.length > 2 && new Set(_undo.map(id)).size > 10) _undo.shift();   // big pictures: at most ten in the history
+  const used = new Set([_photo, ...[..._undo, ..._redo].map(j => _photos.get(id(j)))]);
+  for(const p of [...used]) if(p && p.first && p.first.photo) used.add(p.first.photo);
+  for(const [k, p] of _photos) if(!used.has(p)) _photos.delete(k);
+}
+/* makes the live sources match state.src, after it was changed from outside the Source list */
+function followSource(){
+  if(state.src !== 'camera' && camActive) stopCamera();
+  if(vidEl && vidEl.src){ if(state.src === 'video') vidEl.play().catch(()=>{}); else vidEl.pause(); }
+  if(GENS[state.src]) applySource();
+  else if(state.src === 'user' && _photo && _srcRaw.source !== _photo.source) setImage(_photo.source, _photo.w, _photo.h);
+  else if(state.src === 'camera' && !camActive){ _preCameraSrc = 'lake'; return startCamera().then(() => { syncUI(); pic.watch(); }); }
+  else refreshSourceTexture();
+}
+function flushHistory(){ if(_histTimer){ clearTimeout(_histTimer); _histTimer = null; } pushHistory(); }
+/* the picture as it is now becomes the photo; plain(state) gives the look that shows it untouched */
+async function applyPicture(plain){
+  const k = 2048 / Math.max(canvas.width, canvas.height), shot = await renderStill(Math.round(canvas.width * k), Math.round(canvas.height * k), state.rend === 5 ? 1 : 2, 2048);
+  if(!shot) return false;
+  const cv = shot.got;
+  if(state.src === 'user' && !_photo) addPhoto();
+  flushHistory();
+  const first = applied() ? _photo.first : state.src === 'user' ? { src: 'user', photo: _photo } : { src: state.src, seed: state.seed, srcScale: state.srcScale, srcHue: state.srcHue, srcVar: state.srcVar };
+  state.src = 'user'; state.strokes = []; state.caOn = 0; state.fluidOn = 0; state.aspect = state.aspect === 'src' ? 'free' : state.aspect;   // all of it is in the picture now
+  followSource(); setImage(cv, cv.width, cv.height); addPhoto(first);
+  pic.app.adopt(plain(JSON.parse(JSON.stringify(state))), 'This is your photo now', true);
+  return true;
+}
+async function originalPhoto(){
+  if(!applied()) return;
+  flushHistory();
+  const { photo, ...first } = _photo.first; Object.assign(state, first); if(photo) _photo = photo;
+  await followSource(); syncUI(); pushHistory(); toast('Back to the original photo');
+}
 function swapFB(f){ const o = {fbTex, fbFbo, fbW, fbH, fbRead, fxTex, fxFbo, fxW, fxH}; ({fbTex, fbFbo, fbW, fbH, fbRead, fxTex, fxFbo, fxW, fxH} = f); return o; }
 const noFB = () => ({fbTex:[], fbFbo:[], fbW:0, fbH:0, fbRead:0, fxTex:null, fxFbo:null, fxW:0, fxH:0});
 const pic = new OnPicture({
@@ -2873,7 +2914,8 @@ const pic = new OnPicture({
   trim(n){ cache.trim(n, curEntry); },
   // hands the canvas back to the main picture, at its own size
   back(){ if(glLost) return; const dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr); applyAR(); try { renderScene(canvas.width, canvas.height); } finally { restoreAR(); } },
-  adopt(st, msg){
+  adopt(st, msg, rest){           // rest: starts the clocks over, so the photo stands straight after a look that turned it
+    if(rest) phase = spinA = wavePh = pulsePh = swayPh = hueRotPh = glitchClock = 0;
     if(kfPlaying) kfStop();
     if(_histTimer){ clearTimeout(_histTimer); _histTimer = null; pushHistory(); }
     pickOp = -1;
@@ -2884,7 +2926,7 @@ const pic = new OnPicture({
   },
   play(){ if(paused) togglePause(); },
   setSource(name){ const s = $('srcSel'); s.value = name; s.dispatchEvent(new Event('change', {bubbles:true})); },
-  cameraOn: () => camActive, flipCamera,
+  cameraOn: () => camActive, flipCamera, applied, applyPicture, originalPhoto,
 });
 function frame(now){
   const dt = Math.min(0.05, (now - lastT)/1000); lastT = now;
@@ -3475,15 +3517,17 @@ $('exportBtn').addEventListener('click', ()=>{
   exportStill(ow, oh);
 });
 /* one still at ow × oh (any shape: the live framing is stretched to it), as PNG / JPG / WebP */
-async function exportStill(ow, oh, mime = 'image/png', quality, ext = 'png'){
+/* the picture as it is now: { w, h, ss, got }, got being a canvas or what read(canvas) makes of it (null: not now).
+   maxSs 2: drawn twice as big and scaled down, when that fits */
+async function renderStill(ow, oh, maxSs = 2, most = 8192, read = c => c){
   if(recorder){ toast('stop recording first'); return; }
   if(exporting){ toast('HQ export in progress'); return; }
   const btn = $('exportBtn');
-  const cap = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), 8192);
+  const cap = Math.min(gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), 8192), lim = Math.min(cap, most);
   const pw = canvas.width, ph2 = canvas.height;   // live framing
-  const s = Math.min(1, cap / Math.max(ow, oh));
+  const s = Math.min(1, lim / Math.max(ow, oh));
   ow = Math.max(2, Math.round(ow * s)); oh = Math.max(2, Math.round(oh * s));
-  const ss = (Math.max(ow, oh) * 2 <= cap) ? 2 : 1;   // 2× supersample for AA when it still fits
+  const ss = (maxSs > 1 && Math.max(ow, oh) * 2 <= cap) ? 2 : 1;   // 2× supersample for AA when it still fits
   const rw = ow * ss, rh = oh * ss;
 
   exporting = true;
@@ -3510,28 +3554,16 @@ async function exportStill(ow, oh, mime = 'image/png', quality, ext = 'png'){
     caPresent(rw, rh);
     fluidPresent(rw, rh);        /* dye is a composite pass now — include it in stills too */
 
-    let blob;
-    if(ss === 1){
-      /* already full render resolution: read the GL canvas directly */
-      blob = await new Promise((res, rej)=> canvas.toBlob(b => b ? res(b) : rej(new Error('encode failed')), mime, quality));
-    } else {
-      /* 2:1 supersample downsample for anti-aliasing */
-      const out = document.createElement('canvas');
-      out.width = ow; out.height = oh;
-      const ctx = out.getContext('2d');
-      ctx.imageSmoothingEnabled = true;
-      ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(canvas, 0, 0, ow, oh);
-      blob = await new Promise((res, rej)=> out.toBlob(b => b ? res(b) : rej(new Error('encode failed')), mime, quality));
-    }
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `catoptron-${Date.now()}.${ext}`;
-    a.click();
-    setTimeout(()=> URL.revokeObjectURL(a.href), 4000);
-    toast(`exported ${ow}\u00d7${oh}${ss === 2 ? ' (2\u00d7 SSAA)' : ''}`);
+    if(ss === 1 && read.direct) return { w: ow, h: oh, ss, got: await read(canvas) };   // already the full size: read the GL canvas itself
+    const out = document.createElement('canvas');
+    out.width = ow; out.height = oh;
+    const ctx = out.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(canvas, 0, 0, ow, oh);
+    return { w: ow, h: oh, ss, got: await read(out) };
   } catch(_){
-    toast('export failed');
+    console.error(_); toast('export failed'); return null;
   } finally {
     canvas.width = pw; canvas.height = ph2;
     phase = save.phase; spinA = save.spinA; wavePh = save.wavePh;
@@ -3540,6 +3572,19 @@ async function exportStill(ow, oh, mime = 'image/png', quality, ext = 'png'){
     btn.textContent = 'Export PNG';
   }
 }
+async function exportStill(ow, oh, mime = 'image/png', quality, ext = 'png'){
+  const read = c => new Promise((res, rej) => c.toBlob(b => b ? res(b) : rej(new Error('encode failed')), mime, quality)); read.direct = true;
+  const out = await renderStill(ow, oh, 2, 8192, read); if(!out) return;
+  const blob = out.got;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `catoptron-${Date.now()}.${ext}`;
+  a.click();
+  setTimeout(()=> URL.revokeObjectURL(a.href), 4000);
+  toast(`exported ${out.w}\u00d7${out.h}${out.ss === 2 ? ' (2\u00d7 SSAA)' : ''}`);
+}
+$('usePicBtn').addEventListener('click', () => pic.applyIt());
+$('origPicBtn').addEventListener('click', () => pic.job(originalPhoto));
 // for the snicker-kit glue (kit-glue.js)
 window.catoptronKit = {
   pic, state,
@@ -3685,23 +3730,22 @@ function scheduleSource(){ if(_srcPending) return; _srcPending = true; requestAn
 
 // ===================== UNDO / REDO + COLLAPSIBLE SECTIONS =====================
 let _undo = [], _redo = [], _histTimer = null, _histLast = '';
-function _histSnap(){ return JSON.stringify(state); }
+function _histSnap(){ return (state.src === 'user' && _photo ? _photo.id : 0) + '|' + JSON.stringify(state); }   // which photo, and the settings
 function pushHistory(){
   if(kfPlaying) return;                       // don't record keyframe playback frames
   const j = _histSnap();
   if(j === _histLast) return;                 // nothing changed
   _undo.push(j); if(_undo.length > 80) _undo.shift();
-  _redo.length = 0; _histLast = j;
+  _redo.length = 0; _histLast = j; prunePhotos();
   if(window.__kit) window.__kit.syncHistory();
 }
 function scheduleHistory(){ if(_histTimer) clearTimeout(_histTimer); _histTimer = setTimeout(()=>{ _histTimer = null; pushHistory(); }, 450); }
 function _histApply(j){
-  const snap = JSON.parse(j);
+  const cut = j.indexOf('|'), snap = JSON.parse(j.slice(cut + 1)), ph = _photos.get(+j.slice(0, cut)); if(ph) _photo = ph;
   Object.keys(state).forEach(k=>{ if(!(k in snap)) delete state[k]; });
   Object.assign(state, snap);
-  if(GENS[state.src]) applySource();
-  else if(state.src === 'user' && _userRaw && _srcRaw !== _userRaw) setImage(_userRaw.source, _userRaw.w, _userRaw.h);
-  syncUI(); pic.home();
+  followSource();
+  syncUI(); pic.home(); pic.sync();
   _histLast = _histSnap();
 }
 function undo(){
@@ -3881,7 +3925,7 @@ function freezeCamera(){
   cv.getContext('2d').drawImage(camVideo, 0, 0);
   setImage(cv, cv.width, cv.height);
   stopCamera();
-  state.src = 'user'; _userRaw = _srcRaw; pic.loaded();
+  state.src = 'user'; addPhoto(); pic.loaded();
   const sel = document.getElementById('srcSel'); if(sel) sel.value = 'user';
   toast('frozen \u00b7 now a still image');
   if(typeof pushHistory === 'function') pushHistory();

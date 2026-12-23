@@ -13,6 +13,7 @@ export const ICON = {
   more: svg('<circle cx="10" cy="10" r="2.6"/><circle cx="4" cy="5" r="1.6"/><circle cx="16" cy="5" r="1.6"/><circle cx="4" cy="15" r="1.6"/><circle cx="16" cy="15" r="1.6"/>'),
   evolve: svg('<path d="M4 16c0-6 4-9 12-12-1 8-4 12-10 12M4 16c2-4 4-6 7-7.5"/>'),
   surprise: svg('<rect x="3.5" y="3.5" width="13" height="13" rx="2.5"/><path d="M7 7h.01M13 7h.01M10 10h.01M7 13h.01M13 13h.01" stroke-width="2.2"/>'),
+  apply: svg('<path d="M4 10.500l4 4 8-9" stroke-width="2"/>'),
   view: svg('<path d="M4 10a6 6 0 106-6H6M8.5 1.5L6 4l2.5 2.5"/>'),
   bolt: svg('<path d="M11.5 2L4.5 11.500h5L8.500 18l7-9.500h-5z"/>'),
   sound: svg('<path d="M7.500 14.500V4.500l8-1.500v10"/><circle cx="5.500" cy="14.500" r="2"/><circle cx="13.500" cy="13" r="2"/>'),

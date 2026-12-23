@@ -51,7 +51,7 @@ function setups(C, sections) {
   }
   const B = C.pic.btn, on = 'On the picture', top = 'Top bar';
   return {
-    simple: ['top.undo', 'top.export', 'top.play', 'bar.photo', 'bar.looks', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.view'],
+    simple: ['top.undo', 'top.export', 'top.play', 'bar.photo', 'bar.looks', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.apply', 'bar.view'],
     labels: { export: 'Save' },
     save: () => { const [w, h] = C.size(), k = Math.min(2, 3200 / Math.max(w, h)); C.exportStill(Math.round(w * k), Math.round(h * k)); },
     items: [
@@ -60,6 +60,7 @@ function setups(C, sections) {
       { id: 'bar.more', label: 'More like this', group: on, tip: 'Eight variations to pick from', els: [B.more] },
       { id: 'bar.evolve', label: 'Evolve', group: on, tip: 'Change it a little', els: [B.evolve] },
       { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'A brand-new look', els: [B.surprise] },
+      { id: 'bar.apply', label: 'Apply', group: on, tip: 'The picture becomes your photo; Photo has the way back', els: [B.apply] },
       { id: 'bar.view', label: 'Reset view', group: on, tip: 'Shows once you have moved', els: [B.view] },
       { id: 'top.play', label: 'Pause and play', group: top, els: [$('pauseBtn')] },
       { id: 'top.new', label: 'New', group: top, tip: 'Start from scratch', els: [$('newBtn')] },
@@ -100,7 +101,7 @@ function start() {
   sections.push({ id: 'anim', title: 'Animation', icon: 'anim', el: tl });
   const levels = setups(C, sections);
   const kit = window.SnickerKit.create({
-    app: 'Catoptron', version: '2.1.0', levels,
+    app: 'Catoptron', version: '2.2.0', levels,
     viewer: $('stage'),
     sections,
     presets: lookNames().map((n) => ({ name: n, run: () => C.pic.pick(n) })), presetFiles: false,

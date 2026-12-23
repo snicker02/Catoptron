@@ -19,13 +19,15 @@ export class OnPicture {
       T('open', 'Choose a photo…', 'Your own photo', () => $('file').click()),
       T('cam', 'Camera', 'Use the camera live', () => { app.setSource(app.cameraOn() ? 'lake' : 'camera'); this.watch(); }),
       T('flip', 'Flip camera', 'Front or back', () => app.flipCamera()),
-      T('test', 'Sample', 'The built-in picture', () => { app.setSource('lake'); this.watch(); }));
+      T('test', 'Sample', 'The built-in picture', () => { app.setSource('lake'); this.watch(); }),
+      T('orig', 'Original photo', 'Go back to the photo you started from', () => this.job(() => this.app.originalPhoto())));
     const { bar, btn } = buildBar(view, [
       ['photo', 'photo', 'Photo', 'Use your own photo or the camera', () => { this.stripEl.hidden = !this.stripEl.hidden; this.sync(); }],
       ['looks', 'pictures', 'Looks', 'Pick a look by its picture', () => this.openLooks()],
       ['more', 'more', 'More like this', 'See eight variations of this and pick the one you like', () => this.openGrid(true)],
       ['evolve', 'evolve', 'Evolve', 'Change this a little', () => this.evolve()],
       ['surprise', 'surprise', 'Surprise me', 'A brand-new look', () => this.surprise()],
+      ['apply', 'apply', 'Apply', 'Make this picture your photo, and carry on from it', () => this.applyIt()],
       ['view', 'view', 'Reset view', 'Center the picture again', () => { app.adopt({ ...app.state(), ...this.at }); this.moved(); }]
     ]);
     this.bar = bar; this.btn = btn; btn.view.hidden = true;
@@ -49,7 +51,7 @@ export class OnPicture {
   watch() { this.start.remove(); this.sync(); clearInterval(this.looking); let n = 0; this.looking = setInterval(() => { this.sync(); if (++n > 60) clearInterval(this.looking); }, 250); }   // the camera takes a moment, or says no
   sync() {
     const on = !this.stripEl.hidden, cam = this.app.cameraOn();
-    this.btn.photo.classList.toggle('on', on); this.btn.photo.setAttribute('aria-expanded', String(on)); this.strip.cam.classList.toggle('on', cam); this.strip.flip.hidden = !cam; this.strip.test.classList.toggle('on', this.app.src() === 'lake');
+    this.btn.photo.classList.toggle('on', on); this.btn.photo.setAttribute('aria-expanded', String(on)); this.strip.cam.classList.toggle('on', cam); this.strip.flip.hidden = !cam; this.strip.orig.hidden = !this.app.applied(); this.strip.test.classList.toggle('on', this.app.src() === 'lake');
   }
   // Runs one thing at a time, and says so when it takes a moment
   async job(fn) {
@@ -82,8 +84,10 @@ export class OnPicture {
   }
   async named(n) { const d = lookOf(n), st = wear(this.app.state(), this.app.start(), d); return d.aim ? this.aim(st, n) : st; }
 
+  // Apply: this picture becomes the photo, seen as it is, ready for the next look
+  applyIt() { this.job(async () => { if (!(await this.app.applyPicture((st) => ({ ...wear(st, this.app.start(), lookOf(PLAIN)), vign: 0, grain: 0 })))) return; this.current = PLAIN; this.home(); this.stripEl.hidden = false; }); }
   openLooks() { if (!this.gallery.isOpen) this.job(async () => this.gallery.open()); }
-  pick(n) { this.job(async () => { const st = await this.named(n); if (!(await this.linked(st))) throw new Error('this device could not draw it'); this.app.adopt(st, n === PLAIN ? 'Your photo, untouched' : n); this.current = n; this.home(); }); }
+  pick(n) { this.job(async () => { const st = await this.named(n); if (!(await this.linked(st))) throw new Error('this device could not draw it'); this.app.adopt(st, n === PLAIN ? 'Your photo, untouched' : n, n === PLAIN); this.current = n; this.home(); }); }
   async best(make, was, n = 8) {   // tries a few and takes the first that shows something new
     let st = null; for (let i = 0; i < n; i++) { const a = await make(i); if (!(await this.linked(a))) continue; st = a; const l = this.seen(a); if (worth(l) && (!was || apart(l, was) > 0.03)) break; }
     this.done(); if (!st) throw new Error('nothing could be drawn'); this.current = null; this.app.adopt(st); this.home();
