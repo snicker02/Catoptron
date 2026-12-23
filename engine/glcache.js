@@ -65,11 +65,20 @@ export function createProgramCache(gl){
         cache.set(sig, entry);
         if(!seededOnce){ finalize(entry); seededOnce = true; }   // first ever: block
       }
+      else { cache.delete(sig); cache.set(sig, entry); }        // most recently used last
       if(!entry.ready && done(entry)) finalize(entry);
       return { entry, ready: entry.ready && !entry.error, error: entry.error, hit };
     },
     has(stack, rend){ return cache.has(signature(stack, rend)); },
     prewarm(stack, rend){ this.request(stack, rend); },
+    // drop the least recently used programs, all but the last n (never `keep`)
+    trim(n, keep){
+      for(const [sig, e] of cache){
+        if(cache.size <= n) break;
+        if(e === keep) continue;
+        gl.deleteProgram(e.prog); gl.deleteShader(e.fs); cache.delete(sig);
+      }
+    },
     size(){ return cache.size; }
   };
 }
