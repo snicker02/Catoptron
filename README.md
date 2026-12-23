@@ -28,6 +28,16 @@ The single most useful habit: **add one fold, watch what it does, then add the n
 
 ---
 
+## Simple, My setup, Full
+
+Three buttons in the top bar set how much you see. They only show and hide things: your picture never changes.
+
+- **Simple** (opens first) — **Photo** (your own, the camera, or a sample), **Looks**, **More like this**, **Evolve** and **Surprise me** on the picture, and **Reset view** once you have dragged or zoomed. Save, Undo / Redo, Pause, Theme, Shelf, Fullscreen and Help above it.
+- **My setup** — starts as a copy of Simple. Tick what else you want: single sliders, the fold stack, the renderer, drawing, audio…
+- **Full** — everything in this guide.
+
+**Looks** are ready-made mirrors shown as pictures. With your own photo loaded, every picture is redrawn from it, and kaleidoscope looks slide the photo (a Shift fold at the end of the stack) so they show its detail instead of empty sky. Looks are ordinary folds and settings, so in Full you can take them apart. They keep your source, drawing, audio routes, simulations and aspect. **More like this** shows eight changed copies, moving, to pick from again and again; in Full it is the **Mutation grid** (Presets section) with a size and a strength.
+
 ## 2. Quick start
 
 1. **Source** (top of the left panel): click **Load image** to use your own photo, or pick a
@@ -523,6 +533,12 @@ engine/
   ops.js          operator registry (UI params + GLSL together) — the file that grows
   assemble.js     per-stack shader assembly + the 6 renderer bodies
   glcache.js      assembled program cache with async parallel compile
+  looks.js        the looks for Simple; evolve.js: changed copies and brand-new ones; sample.js: the sample photo
+ui/               the controls on the picture, the gallery and the mutation grid (styles in css/simple.css)
+kit-glue.js       the panels as snicker-kit sections, and what each setup shows
+kit/              Catoptron's own copy of snicker-kit, with the Simple / My setup / Full setups
+thumbs/           the gallery's pictures: run python3 tools/thumbs.py after adding a look
+tests/check.mjs   node tests/check.mjs
 ```
 
 **GitHub Pages**: commit these files keeping `engine/` as a folder next to `index.html`; in
@@ -554,5 +570,6 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+- **2.1.0** — **Simple, My setup and Full**: a plain view with a handful of buttons, one you put together yourself, and everything. New: 44 ready-made **Looks** shown as pictures of your own photo, **More like this**, **Evolve**, **Surprise me** and a sample photo as a source.
 - **2.0.1** — Survives GPU context loss: every program, the source texture and the render targets are rebuilt when the browser restores the context (common on phones after switching apps). The fold stack, settings and drawing are kept; feedback, fluid and CA trails start fresh.
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the artwork (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. New, Pause, Key and Guide (the full user guide) sit in the top bar; the Animation timeline is a section too. Each slider's ♪ (react to audio) switch stays inside its field, and each section's notes open from its ⓘ Notes button. Exports can be any size, not only multiples of the view. The per-app theme picker is gone (the shared one covers it).

@@ -1,11 +1,16 @@
 "use strict";
 import { OPS } from './engine/ops.js';
 import { MAX_OPS } from './engine/assemble.js';
-import { createProgramCache } from './engine/glcache.js';
+import { createProgramCache } from './engine/glcache.js?v=2.1.0';
 import { createFluid } from './engine/fluid.js';
 import { createCA, CA_RULES, parseRule } from './engine/ca.js';
 import { newStroke, addPoint, renderStrokes, strokeStats, samplePath, nearestNode, nearestOnPath, simplify, primitive, bbox } from './engine/draw.js';
 import { contoursFromMask, markHoles } from './engine/text.js';
+import { samplePicture } from './engine/sample.js';
+import { lookNames, wear, isLook } from './engine/looks.js';
+import { OnPicture } from './ui/onpicture.js';
+
+export const VERSION = '2.1.0';
 
 /* ================= GL setup ================= */
 const canvas = document.getElementById('glc');
@@ -602,7 +607,13 @@ function genHalftone(x, s, R, P){
   }
 }
 
+// a real picture to try things on: the lake with two balloons
+function genLake(x, s){
+  const p = samplePicture(s, s);
+  x.putImageData(new ImageData(p.data, p.width, p.height), 0, 0);
+}
 const GENS = {
+  lake:     {seeded: false, fn: genLake},
   grid:     {seeded: false, fn: genGrid},
   polar:    {seeded: false, fn: genPolar},
   checker:  {seeded: false, fn: genChecker},
@@ -1829,6 +1840,8 @@ function applyPreset(val){
   syncUI();
   toast('applied preset');
 }
+$('looksBtn').addEventListener('click', ()=> pic.openLooks());
+$('gridBtn').addEventListener('click', ()=> pic.openGrid(false));
 $('presetSel').addEventListener('change', e=> applyPreset(e.target.value));
 $('savePreset').addEventListener('click', ()=>{
   let name;
@@ -2130,6 +2143,7 @@ function _ptrEnd(e){
     dragging = false; _singleStartC = null;
     if(pickOp >= 0){ pickOp = -1; renderStack(); toast('fold origin set'); }
     if(typeof pushHistory === 'function') pushHistory();       // canvas gestures are undoable
+    pic.moved();
   }
 }
 canvas.addEventListener('pointerup', _ptrEnd);
@@ -2146,7 +2160,7 @@ canvas.addEventListener('pointerdown', e=>{ if(e.button === 0) fluidLMB = true; 
 window.addEventListener('pointerup', e=>{ if(e.button === 0){ fluidLMB = false; fluidPtrV = [0, 0]; } if(curStroke) drawEnd(); if(dragNode >= 0) nodePointerUp(); });
 window.addEventListener('pointercancel', ()=>{ fluidLMB = false; fluidPtrV = [0, 0]; });
 canvas.addEventListener('contextmenu', e=>{ if(state.drawMode && state.drawTool === 'node') e.preventDefault(); });
-canvas.addEventListener('dblclick',    ()=>{ state.cx = 0.5; state.cy = 0.5; toast('recentered'); });
+canvas.addEventListener('dblclick',    ()=>{ state.cx = 0.5; state.cy = 0.5; pushHistory(); pic.moved(); toast('recentered'); });
 
 /* file loading */
 function loadFile(file){
@@ -2167,8 +2181,10 @@ function loadFile(file){
       setImage(im, w, h);
     }
     URL.revokeObjectURL(url);
-    state.src = 'user';
+    state.src = 'user'; _userRaw = _srcRaw;
     $('srcSel').value = 'user';
+    { const sp = $('srcParams'); if(sp) sp.style.display = 'none'; }
+    pushHistory(); pic.loaded();
     toast(`${file.name} \u00b7 ${imgW}\u00d7${imgH}`);
   };
   im.src = url;
@@ -2513,6 +2529,7 @@ window.addEventListener('keydown', e=>{
     if(!typing && k === 'z' && !e.shiftKey){ e.preventDefault(); undo(); return; }
     if(!typing && (k === 'y' || (k === 'z' && e.shiftKey))){ e.preventDefault(); redo(); return; }
   }
+  if(pic.open()) return;
   if(e.code === 'Space'){
     const t = document.activeElement && document.activeElement.tagName;
     if(t === 'INPUT' || t === 'SELECT' || t === 'TEXTAREA' || t === 'BUTTON') return;
@@ -2532,7 +2549,7 @@ window.addEventListener('keyup', e=>{
   const k = e.key.toLowerCase();
   heldKeys.delete(k);
   if(!heldKeys.size || (heldKeys.size === 1 && heldKeys.has('shift'))){
-    if(_navDirty){ _navDirty = false; pushHistory(); }
+    if(_navDirty){ _navDirty = false; pushHistory(); pic.moved(); }
   }
 });
 window.addEventListener('blur', ()=>{ heldKeys.clear(); if(_navDirty){ _navDirty = false; pushHistory(); } });
@@ -2801,13 +2818,7 @@ function renderRoutes(){
   syncARButtons();
 }
 
-function frame(now){
-  const dt = Math.min(0.05, (now - lastT)/1000); lastT = now;
-  if(exporting || glLost){ requestAnimationFrame(frame); return; }
-  audioSample(dt); AR = audioRoutes(); arBurst = AR.burst || 0; updateMeter(); updateAudTransport();
-  navStep(dt);
-  stepCA(dt);
-  stepFluid(dt);
+function advance(dt){
   if(!reduced && !paused){
     phase  += dt * (state.drift + (AR.driftRate||0)) * 0.6;
     spinA  += dt * (state.spin + (AR.spinRate||0)) * 0.5;
@@ -2817,20 +2828,14 @@ function frame(now){
     hueRotPh += dt * (state.hueCycle * 0.7 + (AR.hueRate||0));
     glitchClock += dt;
   }
-  if(kfPlaying && !paused) kfTick(dt);
   const period = state.flip ? 2 : 1;
   // Renderers wrap internally (ph = mod(uPhase, period)), so a large wrap here is safe for
   // them and keeps folds that read uPhase directly (caustics, waves, flow, 3D kaleido)
   // from snapping. Even multiple preserves alt-flip parity.
   const wrap = period * 512;
   phase = ((phase % wrap) + wrap) % wrap;
-
-  fitCanvas();
-  const dpr = Math.min(2, window.devicePixelRatio || 1);
-  const w = Math.round(canvas.clientWidth * dpr);
-  const h = Math.round(canvas.clientHeight * dpr);
-  if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; }
-
+}
+function pullVideo(){
   if(state.src === 'video' && vidEl && vidEl.readyState >= 2 && vidEl.videoWidth){
     setImage(vidEl, vidEl.videoWidth, vidEl.videoHeight);
     updateVidTransport();
@@ -2838,6 +2843,67 @@ function frame(now){
   if(camActive && camVideo && camVideo.readyState >= 2 && camVideo.videoWidth){
     setImage(camVideo, camVideo.videoWidth, camVideo.videoHeight);
   }
+}
+/* ================= the controls on the picture (ui/onpicture.js) =================
+   Small renders of other looks use the same canvas and programs: the state and the feedback buffers are swapped for
+   the length of one draw. The drift and spin clocks are shared, so a small picture shows what you will get. */
+let _userRaw = null;                // your own photo, for undo after switching to another source
+function swapFB(f){ const o = {fbTex, fbFbo, fbW, fbH, fbRead, fxTex, fxFbo, fxW, fxH}; ({fbTex, fbFbo, fbW, fbH, fbRead, fxTex, fxFbo, fxW, fxH} = f); return o; }
+const noFB = () => ({fbTex:[], fbFbo:[], fbW:0, fbH:0, fbRead:0, fxTex:null, fxFbo:null, fxW:0, fxH:0});
+const pic = new OnPicture({
+  VERSION, stage, canvas, toast,
+  state: () => JSON.parse(JSON.stringify(state)), start: () => defaults,
+  src: () => state.src, ownPhoto: () => !['lake', 'orbs'].includes(state.src),
+  photoKey: () => (_srcRaw ? _srcRaw.source : null), live: () => state.src === 'camera' || state.src === 'video',
+  ready: () => !glLost && !exporting && !recorder,
+  // 1: its program is linked, 0: not yet, -1: it can't be
+  linked(st){ const r = cache.request(st.stack.filter(s => !s.mute).map(s => s.t), st.rend); return r.error ? -1 : r.ready ? 1 : 0; },
+  draw(st, sim, w, h){            // one frame of st at w × h on the canvas; sim keeps its feedback between calls
+    if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; }
+    const was = {...state}, ent = curEntry, p0 = paused, own = swapFB(sim.fb || noFB());
+    for(const k in state) if(!(k in st)) delete state[k];
+    Object.assign(state, st); paused = false;
+    try { renderScene(w, h); } finally {
+      sim.fb = swapFB(own); paused = p0; curEntry = ent;
+      for(const k in state) if(!(k in was)) delete state[k];
+      Object.assign(state, was);
+    }
+  },
+  free(sim){ const f = sim.fb; if(!f) return; sim.fb = null; f.fbTex.forEach(t => gl.deleteTexture(t)); f.fbFbo.forEach(b => gl.deleteFramebuffer(b)); if(f.fxTex) gl.deleteTexture(f.fxTex); if(f.fxFbo) gl.deleteFramebuffer(f.fxFbo); },
+  trim(n){ cache.trim(n, curEntry); },
+  // hands the canvas back to the main picture, at its own size
+  back(){ if(glLost) return; const dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = Math.round(canvas.clientWidth * dpr); canvas.height = Math.round(canvas.clientHeight * dpr); applyAR(); try { renderScene(canvas.width, canvas.height); } finally { restoreAR(); } },
+  adopt(st, msg){
+    if(kfPlaying) kfStop();
+    if(_histTimer){ clearTimeout(_histTimer); _histTimer = null; pushHistory(); }
+    pickOp = -1;
+    for(const k in state) if(!(k in st)) delete state[k];
+    Object.assign(state, JSON.parse(JSON.stringify(st)));
+    fbW = fbH = 0;                // a new look starts its feedback from black
+    syncUI(); pushHistory(); if(msg) toast(msg);
+  },
+  play(){ if(paused) togglePause(); },
+  setSource(name){ const s = $('srcSel'); s.value = name; s.dispatchEvent(new Event('change', {bubbles:true})); },
+  cameraOn: () => camActive, flipCamera,
+});
+function frame(now){
+  const dt = Math.min(0.05, (now - lastT)/1000); lastT = now;
+  if(exporting || glLost){ requestAnimationFrame(frame); return; }
+  if(pic.open()){ advance(dt); pullVideo(); pic.frame(dt); requestAnimationFrame(frame); return; }   // the gallery or the grid is up
+  audioSample(dt); AR = audioRoutes(); arBurst = AR.burst || 0; updateMeter(); updateAudTransport();
+  navStep(dt);
+  stepCA(dt);
+  stepFluid(dt);
+  advance(dt);
+  if(kfPlaying && !paused) kfTick(dt);
+
+  fitCanvas();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const w = Math.round(canvas.clientWidth * dpr);
+  const h = Math.round(canvas.clientHeight * dpr);
+  if(canvas.width !== w || canvas.height !== h){ canvas.width = w; canvas.height = h; }
+
+  pullVideo();
   applyAR();
   try { renderScene(w, h); } finally { restoreAR(); }
   caPresent(w, h);
@@ -3476,6 +3542,10 @@ async function exportStill(ow, oh, mime = 'image/png', quality, ext = 'png'){
 }
 // for the snicker-kit glue (kit-glue.js)
 window.catoptronKit = {
+  pic, state,
+  // a setup that hides the drawing tools also puts the pen down
+  setLevel(){ if(state.drawMode && window.__kit && !window.__kit.itemShown('all.draw')) $('drawMode').click(); pickOp = -1; pic.sync(); },
+  factory: FACTORY,
   size: ()=> [canvas.width, canvas.height],
   exportStill,
   undo: ()=> undo(), redo: ()=> redo(),
@@ -3630,7 +3700,8 @@ function _histApply(j){
   Object.keys(state).forEach(k=>{ if(!(k in snap)) delete state[k]; });
   Object.assign(state, snap);
   if(GENS[state.src]) applySource();
-  syncUI();
+  else if(state.src === 'user' && _userRaw && _srcRaw !== _userRaw) setImage(_userRaw.source, _userRaw.w, _userRaw.h);
+  syncUI(); pic.home();
   _histLast = _histSnap();
 }
 function undo(){
@@ -3810,7 +3881,7 @@ function freezeCamera(){
   cv.getContext('2d').drawImage(camVideo, 0, 0);
   setImage(cv, cv.width, cv.height);
   stopCamera();
-  state.src = 'user';
+  state.src = 'user'; _userRaw = _srcRaw; pic.loaded();
   const sel = document.getElementById('srcSel'); if(sel) sel.value = 'user';
   toast('frozen \u00b7 now a still image');
   if(typeof pushHistory === 'function') pushHistory();

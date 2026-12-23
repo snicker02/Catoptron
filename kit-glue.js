@@ -1,7 +1,9 @@
-/* Catoptron on snicker-kit, the shared snicker02 desktop controls (loaded from the site root). Each panel group
+/* Catoptron on snicker-kit, the snicker02 desktop controls (kit/: Catoptron's own copy, with the Simple / My setup /
+   Full setups). Each panel group
    (and the Animation timeline) becomes a kit section: a floating palette on desktop, a tab on phones. The kit turns
    their sliders, toggles, lists and colours into compact fields that drive the original inputs, so main.js keeps
    working as it is.  MIT License, Copyright (c) 2026 Brad Stefanov (snicker02) */
+import { lookNames } from './engine/looks.js';
 const $ = (id) => document.getElementById(id);
 // shared by the kit glue files: fit a rendered canvas to the size picked in the kit's Export panel and save it
 function skFit(src, w, h, smooth) {
@@ -27,9 +29,51 @@ function skSave(canvas, o, base) {
   }, o.mime, o.quality));
 }
 
+// What each setup shows. Name what's in the sections: sliders, lists and ticks are items by themselves (their ids);
+// rows of buttons, the fold stack and other lists that change shape are named here.
+function setups(C, sections) {
+  const name = (n, id, label) => { if (!n) return; n.dataset.item = id; n.dataset.itemLabel = label; };
+  const whole = { 'Fold stack': 'folds', Draw: 'draw', 'Audio reactivity': 'audio', 'Cellular automata': 'ca', Fluid: 'fluid' };   // one tick for all of it: their parts only work together
+  for (const s of sections) {
+    const kids = [...s.el.children].filter((n) => !n.matches('h2, .note, .sk-notes'));
+    if (whole[s.title]) { const box = document.createElement('div'); box.className = 'sk-whole'; name(box, 'all.' + whole[s.title], 'All of ' + s.title); kids[0].before(box); box.append(...kids); continue; }
+    if (s.title === 'Renderer') {   // the choice, and the settings that come and go with it
+      const own = [kids[0], ...['depthRow', 'fbRow', 'moshRow', 'rdRow'].map($)], box = document.createElement('div'); box.className = 'sk-whole'; name(box, 'rend', 'Renderer and its own settings'); own[0].before(box); box.append(...own);
+      for (const n of own) kids.splice(kids.indexOf(n), 1);
+    }
+    for (const r of kids) {
+      if (r.id === 'saveRow' || r.id === 'clipRow' || r.type === 'file') continue;
+      if (r.matches('.tl-group, #kfList, .tl-scrub') || r.id === 'vidRow' || r.id === 'camRow') { name(r, r.id || 'anim.' + kids.indexOf(r), { vidRow: 'Video controls', camRow: 'Camera controls', kfList: 'Keyframes' }[r.id] || (r.matches('.tl-scrub') ? 'Time' : [...r.querySelectorAll('button')].map((b) => b.textContent.replace(/[^\w ]/g, '').trim() || b.title).filter(Boolean).join(', '))); continue; }
+      const b = [...r.querySelectorAll('button:not(.arbtn), .filebtn')]; if (!b.length || r.querySelector('input[type=range], input[type=color]')) continue;
+      const lab = r.querySelector('label:not(.filebtn)'), id = b[0].id || b[0].htmlFor || 'row.' + kids.indexOf(r);
+      name(r, 'b.' + id, lab ? lab.textContent.trim() : [...r.querySelectorAll('button, .filebtn')].map((x) => x.textContent.replace(/[…]/g, '').trim()).join(', '));
+    }
+  }
+  const B = C.pic.btn, on = 'On the picture', top = 'Top bar';
+  return {
+    simple: ['top.undo', 'top.export', 'top.play', 'bar.photo', 'bar.looks', 'bar.more', 'bar.evolve', 'bar.surprise', 'bar.view'],
+    labels: { export: 'Save' },
+    save: () => { const [w, h] = C.size(), k = Math.min(2, 3200 / Math.max(w, h)); C.exportStill(Math.round(w * k), Math.round(h * k)); },
+    items: [
+      { id: 'bar.photo', label: 'Photo', group: on, tip: 'Your own photo or the camera', els: [B.photo, C.pic.stripEl] },
+      { id: 'bar.looks', label: 'Looks', group: on, tip: 'Every look as a picture', els: [B.looks] },
+      { id: 'bar.more', label: 'More like this', group: on, tip: 'Eight variations to pick from', els: [B.more] },
+      { id: 'bar.evolve', label: 'Evolve', group: on, tip: 'Change it a little', els: [B.evolve] },
+      { id: 'bar.surprise', label: 'Surprise me', group: on, tip: 'A brand-new look', els: [B.surprise] },
+      { id: 'bar.view', label: 'Reset view', group: on, tip: 'Shows once you have moved', els: [B.view] },
+      { id: 'top.play', label: 'Pause and play', group: top, els: [$('pauseBtn')] },
+      { id: 'top.new', label: 'New', group: top, tip: 'Start from scratch', els: [$('newBtn')] },
+      { id: 'top.key', label: 'Key', group: top, tip: 'Set a keyframe for Animation', els: [$('kfSetBtn')] },
+      { id: 'top.guide', label: 'Guide', group: top, tip: 'The full user guide', els: [$('helpBtn')] }
+    ],
+    note: false,   // every look sets dozens of values: "hidden in use" would always be on
+    onChange: () => C.setLevel()
+  };
+}
+
 function start() {
   if (!window.SnickerKit) {
-    document.body.insertAdjacentHTML('afterbegin', '<p style="padding:30px;font:15px system-ui;color:#ddd;background:#111;margin:0">The shared controls (snicker-kit.js) did not load from snicker02.github.io.</p>');
+    document.body.insertAdjacentHTML('afterbegin', '<p style="padding:30px;font:15px system-ui;color:#ddd;background:#111;margin:0">The shared controls (snicker-kit.js) did not load.</p>');
     return;
   }
   const C = window.catoptronKit;
@@ -54,11 +98,12 @@ function start() {
   });
   const tl = $('timeline'); tl.classList.remove('tl-collapsed');
   sections.push({ id: 'anim', title: 'Animation', icon: 'anim', el: tl });
+  const levels = setups(C, sections);
   const kit = window.SnickerKit.create({
-    app: 'Catoptron', version: '2.0.1',
+    app: 'Catoptron', version: '2.1.0', levels,
     viewer: $('stage'),
     sections,
-    presets: false,
+    presets: lookNames().map((n) => ({ name: n, run: () => C.pic.pick(n) })), presetFiles: false,
     accessory: '.arbtn',   // the per-slider ♪ (react to audio) toggles stay inside their fields
     history: { undo: C.undo, redo: C.redo, state: () => ({ undo: C.canUndo(), redo: C.canRedo() }), keys: false },
     actions: {
@@ -80,6 +125,6 @@ function start() {
   ['newBtn', 'pauseBtn', 'kfSetBtn', 'helpBtn'].forEach((id) => kit.addTop($(id)));
   document.querySelector('body > header:not(.sk-top)').hidden = true;
   document.querySelector('body > main').hidden = true;
-  kit.syncHistory();
+  kit.syncHistory(); C.setLevel();
 }
 (function wait(n) { if (window.catoptronKit || n > 400) start(); else setTimeout(() => wait(n + 1), 25); })(0);

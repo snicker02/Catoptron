@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Catoptron</title>
-<link rel="stylesheet" href="https://snicker02.github.io/snicker-kit.css">
-<script src="https://snicker02.github.io/snicker-kit.js"></script>
+<link rel="stylesheet" href="kit/snicker-kit.css?v=2.1.0">
+<script src="kit/snicker-kit.js?v=2.1.0"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
@@ -528,7 +528,33 @@ body.theme-light{
 #timeline.sk-legacy .tl-group,#timeline.sk-legacy #kfList,#timeline.sk-legacy .tl-scrub{grid-column:1 / -1;max-width:none}
 .sk-notes{grid-column:1 / -1;font-family:var(--mono);font-size:10.5px;color:var(--dim);background:none;border:1px dashed var(--edge);border-radius:6px;padding:4px 8px;cursor:pointer}
 .sk-notes.on{color:var(--ice2);border-color:var(--ice1)}
+
+/* ── the controls on the picture (ui/onpicture.js, css/simple.css) ── */
+.sk-whole{display:contents}
+.sb-start{display:none}
+body.sk-simple .sb-start{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:11;display:grid;gap:14px;justify-items:center;padding:20px 22px;border-radius:16px;background:#17181cf0;border:1px solid #2d2f36;color:#e4e5ea;font:600 17px var(--sk-font);white-space:nowrap}
+.sb-start div{display:flex;gap:8px}
+.sk .sb-start button{min-height:42px;padding:0 16px;border:1px solid #2d2f36;border-radius:10px;background:#212228;color:#e4e5ea;font:600 14px var(--sk-font)}
+.sk .sb-start .go{background:var(--sk-accent);color:var(--sk-accent-ink);border-color:transparent}
+.sb-wait{position:absolute;left:50%;top:16px;transform:translateX(-50%);z-index:33;padding:9px 16px;border-radius:10px;background:#17181cf0;border:1px solid #2d2f36;color:#e4e5ea;font:600 14px var(--sk-font);pointer-events:none}
+.sb-wait[hidden]{display:none}
+.sb-gap{height:0;margin:14px 0 0!important}
+.sb-t canvas{display:block;width:100%;height:auto;aspect-ratio:8/5;background:#000}
+.sk .sb-bar button,.sk .sb-strip button,.sk .sb-full button{flex:none}
+.sb-full{cursor:default}
+.sk .sb-full select{flex:none}
+body.sk-simple #toast,body.sk-mysetup #toast{bottom:92px;z-index:34}
+@media (max-width:760px) and (orientation:portrait){
+  .sk .sb-bar .sb-b{flex:1 1 0}
+  body.sk-simple .sb-strip,body.sk-mysetup .sb-strip{width:max-content;max-width:calc(100% - 16px);flex-wrap:wrap;justify-content:center}
+  body.sk-simple #toast,body.sk-mysetup #toast{bottom:150px}
+}
+@media (max-height:500px) and (orientation:landscape){.sk.sk-mysetup:not(.sk-nosecs) .sb-bar .sb-b{flex:1 1 0} body.sk-simple #toast,body.sk-mysetup #toast{bottom:60px}}
+body.sk-simple #stage:has(.sb-strip:not([hidden])) #toast,body.sk-mysetup #stage:has(.sb-strip:not([hidden])) #toast{bottom:148px}
+@media (max-width:760px) and (orientation:portrait){body.sk-simple #stage:has(.sb-strip:not([hidden])) #toast,body.sk-mysetup #stage:has(.sb-strip:not([hidden])) #toast{bottom:206px}}
+@media (max-height:500px) and (orientation:landscape){body.sk-simple #stage:has(.sb-strip:not([hidden])) #toast,body.sk-mysetup #stage:has(.sb-strip:not([hidden])) #toast{bottom:60px}}
 </style>
+<link rel="stylesheet" href="css/simple.css?v=2.1.0">
   <meta name="application-name" content="Catoptron">
 <script src="snicker-ui.js?v=1.0.1"></script>
 <!-- GoatCounter analytics (privacy-friendly, no cookies) -->
@@ -579,6 +605,7 @@ body.theme-light{
           <option value="user">user image</option>
           <option value="camera">camera (live)</option>
           <option value="video">video file</option>
+          <option value="lake">lake (sample photo)</option>
           <option value="orbs" selected>orbs</option>
           <option value="plasma">plasma</option>
           <option value="grid">grid probe</option>
@@ -661,6 +688,10 @@ body.theme-light{
       <div class="btns" style="margin-top:6px">
         <button id="copyPreset" title="Copy the current recipe to the clipboard as JSON">Copy</button>
         <button id="pastePreset" title="Load a recipe from clipboard JSON">Paste</button>
+      </div>
+      <div class="btns" style="margin-top:6px">
+        <button id="looksBtn" title="Every look as a picture">Looks&#8230;</button>
+        <button id="gridBtn" title="Changed copies of this to pick from">Mutation grid&#8230;</button>
       </div>
       <input type="file" id="importPresets" accept=".json,application/json">
       <div class="row" id="saveRow" style="display:none; margin-top:6px; gap:6px">
@@ -1206,7 +1237,7 @@ image   &rarr;   fold&#8321; &rarr; fold&#8322; &rarr; &hellip;  &rarr;   Panes/
 </div>
 <video id="camVideo" playsinline autoplay muted style="position:fixed;left:-10px;top:-10px;width:2px;height:2px;opacity:0;pointer-events:none"></video>
 <script src="https://snicker02.github.io/shared/bridge.js"></script>
-<script type="module" src="./main.js?v=2.0.1"></script>
-<script type="module" src="./kit-glue.js?v=2.0.1"></script>
+<script type="module" src="./main.js?v=2.1.0"></script>
+<script type="module" src="./kit-glue.js?v=2.1.0"></script>
 </body>
 </html>
