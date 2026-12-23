@@ -32,7 +32,7 @@ The single most useful habit: **add one fold, watch what it does, then add the n
 
 Three buttons in the top bar set how much you see. They only show and hide things: your picture never changes.
 
-- **Simple** (opens first) — **Photo** (your own, the camera, or a sample), **Looks**, **More like this**, **Evolve** and **Surprise me** on the picture, and **Reset view** once you have dragged or zoomed. Save, Undo / Redo, Pause, Theme, Shelf, Fullscreen and Help above it.
+- **Simple** (opens first) — **Photo** (your own, the camera, or a sample), **Looks**, **More like this**, **Evolve**, **Surprise me** and **Apply** (the picture becomes your photo; Photo → Original photo goes back) on the picture, and **Reset view** once you have dragged or zoomed. Save, Undo / Redo, Pause, Theme, Shelf, Fullscreen and Help above it.
 - **My setup** — starts as a copy of Simple. Tick what else you want: single sliders, the fold stack, the renderer, drawing, audio…
 - **Full** — everything in this guide.
 
@@ -570,6 +570,7 @@ MIT — see [LICENSE](LICENSE).
 
 ## Changelog
 
+- **2.2.0** — New **Apply** button: the picture you made becomes your photo, so you can put another look on top of it, as often as you like. **Original photo** (under Photo) goes back to the one you started from. Undo now follows every change of photo, and the camera too. Fix: **Just the photo** no longer stays tilted after a look that spins.
 - **2.1.0** — **Simple, My setup and Full**: a plain view with a handful of buttons, one you put together yourself, and everything. New: 44 ready-made **Looks** shown as pictures of your own photo, **More like this**, **Evolve**, **Surprise me** and a sample photo as a source.
 - **2.0.1** — Survives GPU context loss: every program, the source texture and the render targets are rebuilt when the browser restores the context (common on phones after switching apps). The fold stack, settings and drawing are kept; feedback, fluid and CA trails start fresh.
 - **2.0.0** — Desktop runs on snicker-kit, the shared snicker02 control system loaded from snicker02.github.io: a section rail on the left, each panel section is a floating palette beside the artwork (compact scrub fields, starred settings, search), and a standard top bar (Theme, Open, Export, Undo/Redo, Random, Reset, app buttons, Shelf, Fullscreen, Help). Export saves any width × height or a size preset as PNG, JPG or WebP. Phones use the kit's docked view with tabs, which replaces the app's own phone tabs. New, Pause, Key and Guide (the full user guide) sit in the top bar; the Animation timeline is a section too. Each slider's ♪ (react to audio) switch stays inside its field, and each section's notes open from its ⓘ Notes button. Exports can be any size, not only multiples of the view. The per-app theme picker is gone (the shared one covers it).
